@@ -388,8 +388,10 @@ list() {
 }
 
 search() {
-    query="$1"
     snippet_path="$SNIPPETS_DIR"
+
+    query="$1"
+    shift
 
     if [ ! -d "$snippet_path" ]; then
         abort "\"$snippet_path\" doesn't exists. Exiting ..."
@@ -397,10 +399,11 @@ search() {
 
     action="$1"
 
-    snippet_path=$(find "$snippet_path" -type f | sed -e "s#$SNIPPETS_DIR/##g" | fzf --height=40% --preview "bat --color=always --style=numbers --line-range=:500 '$SNIPPETS_DIR/{}'")
+    snippet_path=$(find "$snippet_path" -type f | sed -e "s#$SNIPPETS_DIR/##g" | fzf -q "$query" --height=40% --preview "bat --color=always --style=numbers --line-range=:500 '$SNIPPETS_DIR/{}'")
 
     if [ -z "$snippet_path" ]; then
-       exit
+        abort "$snippet_path doesn't exists"
+        exit
     fi
 
     if [ -z "$action" ]; then
@@ -546,7 +549,7 @@ show() {
         snippet="${snippet//@\{$initialVarName\}/$userInput}"
     done
 
-    echo "$snippet" | bat --color=always -p
+    echo "$snippet"
 }
 
 raw() {
