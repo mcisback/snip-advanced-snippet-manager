@@ -28,13 +28,13 @@ and multiple interfaces (CLI, fzf, rofi).
 2. Make it executable:
 
 ```bash
-chmod +x snip
+chmod +x snip.sh
 ```
 
 3. Move to your PATH (optional):
 
 ```bash
-sudo mv snip /usr/local/bin/
+sudo mv snip.sh /usr/local/bin/snip
 ```
 
 ## Dependencies
@@ -159,6 +159,9 @@ snip raw docker/ps
 # Or
 snip show docker/ps --raw
 
+# Copy snippet to clipboard (raw, without variable substitution)
+snip show docker/ps --copy
+
 # List all snippets in a directory
 snip list docker
 
@@ -205,6 +208,9 @@ snip search docker show
 
 The search command accepts an optional query followed by an action.
 If no action is provided, an interactive menu is displayed.
+
+Any first argument containing a `/` (for example `snip docker/ps`) is
+also treated as a search query, so you can jump straight to a snippet path.
 
 #### Editing Snippets
 
@@ -535,11 +541,11 @@ snip password
 ```bash
 # Edit password entry
 snip password edit myservice
-# Opens the password entry in the configured editor
+# Prompts to edit each field (username, password, URL, notes)
 
 # Edit encrypted password
 snip password edit github/personal
-# Decrypts, allows editing, re-encrypts on save
+# Decrypts, prompts to edit, re-encrypts on save
 ```
 
 #### Delete Password
@@ -718,9 +724,9 @@ otp_code=$(snip otp github)
 curl -H "X-OTP: $otp_code" https://api.example.com
 ```
 
-The `raw` command skips variable substitution but includes syntax
-highlighting. For plain, non-interactive reads of unencrypted snippets,
-read the stored file directly.
+The `raw` command (and `show --raw`) skips variable substitution and
+prints the snippet verbatim, without syntax highlighting. Use it for
+plain, non-interactive reads of unencrypted snippets.
 
 ### Encrypted Workflow
 
