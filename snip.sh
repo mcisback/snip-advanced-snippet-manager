@@ -526,7 +526,7 @@ show() {
             part2=""
         fi
 
-        
+
         actualVarName="$part1"
         defaultValue="$part2"
 
@@ -592,7 +592,7 @@ run() {
     read -rsn1 key
     if [[ $key == $'\x12' ]]; then
         echo "Running: $cmd"
-        
+
         eval "$cmd"
 
         exit
@@ -744,15 +744,63 @@ config() {
 }
 
 help() {
-    echo -e "\nUsage:\n"
-    echo -e "\t$(basename "$0") <cmd> [<args>]"
+    local bold="" dim="" cyan="" green="" reset=""
 
-    COUNT=${#cmds[@]}
-    for ((i=0; i<$COUNT; i++));do
-            echo -e "\t\t${cmds[i]}|${alss[i]}: ${msgs[i]}"
+    if [[ -t 1 && "${TERM:-dumb}" != "dumb" && -z "${NO_COLOR:-}" ]]; then
+        bold=$'\033[1m'
+        dim=$'\033[2m'
+        cyan=$'\033[36m'
+        green=$'\033[32m'
+        reset=$'\033[0m'
+    fi
+
+    local name
+    name=$(basename "$0")
+
+    local cmd_width=10
+    local alias_width=5
+    local indent=2
+
+    local offset=$((indent + cmd_width + alias_width))
+
+    local cols
+    cols=$(tput cols 2>/dev/null || echo 80)
+
+    local desc_width=$((cols - offset))
+
+    (( desc_width < 20 )) && desc_width=20
+
+    printf '\n%s%s%s %s- Snippet Manager%s\n\n' \
+        "$bold" "$name" "$reset" "$dim" "$reset"
+
+    printf '%sUsage:%s\n' "$bold" "$reset"
+
+    printf '  %s%s%s %s<command>%s %s[<args>]%s\n\n' \
+        "$green" "$name" "$reset" \
+        "$bold" "$reset" "$dim" "$reset"
+
+    printf '%sCommands:%s\n' "$bold" "$reset"
+
+    local i line first
+
+    for ((i = 0; i < ${#cmds[@]}; i++)); do
+        first=1
+
+        while IFS= read -r line; do
+            if (( first )); then
+                printf '  %s%-*s%s%s%-*s%s%s\n' \
+                    "$cyan" "$cmd_width" "${cmds[i]}" "$reset" \
+                    "$green" "$alias_width" "${alss[i]}" "$reset" \
+                    "$line"
+
+                first=0
+            else
+                printf '%*s%s\n' "$offset" "" "$line"
+            fi
+        done < <(printf '%s\n' "${msgs[i]}" | fold -s -w "$desc_width")
     done
 
-    echo
+    printf '\n'
 }
 
 gpg_id() {
