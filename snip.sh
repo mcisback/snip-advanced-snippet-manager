@@ -466,7 +466,13 @@ show() {
 
     if [ -n "$2" ]; then
         if [[ "$2" == "--raw" ]]; then
-            echo "$snippet" | bat --color=always -p
+            echo "$snippet"
+
+            exit
+        fi
+
+        if [[ "$2" == "--copy" ]]; then
+            echo "$snippet" | tr -d $'\n' | pbcopy
 
             exit
         fi

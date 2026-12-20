@@ -1032,6 +1032,23 @@ Use my existing React component template to create a ProductCard component.
 The skill uses Snip's existing CLI and local storage, without requiring
 an additional service or MCP server.
 
+### Install it on WARP
+
+If you use [WARP TERMINAL](https://github.com/warpdotdev/warp)
+
+You can install it with:
+
+```bash
+npx skills add . --skill snip --agent warp -g
+```
+
+Or manually with:
+
+```bash
+mkdir -p ~/.warp/skills/snip
+cp SKILL.md ~/.warp/skills/snip/
+```
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit issues or pull requests.
