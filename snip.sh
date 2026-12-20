@@ -998,12 +998,22 @@ password() {
     fi
 }
 
+is_path() {
+    [[ "$1" == ?*/?* ]]
+}
+
 cmd="$1"
 
 if [ -z "$1" ]; then
 
     cmd="help"
 
+fi
+
+if is_path "$1"; then
+   search "$1"
+
+   exit;
 fi
 
 cmd_found=false
