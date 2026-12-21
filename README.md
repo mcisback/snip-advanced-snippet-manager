@@ -569,8 +569,10 @@ Snip provides a shorthand for viewing API keys stored in the
 
 ```bash
 # Store an API key, then encrypt it for security
-snip add api/openai/key
-snip encrypt api/openai/key
+snip add openai/key
+
+# Encrypt API key
+snip enc api/openai/key
 
 # Show the API key (auto-decrypts if needed, substitutes variables)
 snip api openai/key
