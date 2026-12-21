@@ -57,6 +57,7 @@ cmds=(
 "doctor"
 "otp"
 "password"
+"api"
 )
 
 alss=(
@@ -79,6 +80,7 @@ alss=(
 "doc"
 "otp"
 "psw"
+"api"
 )
 
 msgs=(
@@ -101,6 +103,7 @@ msgs=(
 "Check if all requirements are met"
 "Store OTP secrets in otp folder. If otp exists, show the code else it create a new one."
 "Store passwords in passwords folder. If password exists, show the password else create new one."
+"Store api keys in api folder. If api exists, show the api else create new one."
 )
 
 COUNT=${#cmds[@]}
@@ -1044,6 +1047,18 @@ password() {
 
         echo "✅ Deleted $snippet_path"
     fi
+}
+
+
+api() {
+    action="show"
+    dir="api"
+
+    if [ -z "$1" ]; then
+        abort "Missing Path"
+    fi
+
+    show "api/$1"
 }
 
 is_path() {
