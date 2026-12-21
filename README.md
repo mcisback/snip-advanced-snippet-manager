@@ -127,6 +127,7 @@ Available config commands:
 | `decrypt`  | `dec`    | Decrypt a snippet to stdout                    |
 | `otp`      | `otp`    | Manage OTP/TOTP codes                          |
 | `password` | `psw`    | Manage passwords with username, URL, and notes |
+| `api`      | `api`    | Show API keys from the api folder              |
 
 ### Examples
 
@@ -561,6 +562,28 @@ snip password del github/personal
 
 **Note:** Password entries are stored in `~/.snip/snippets/passwords/` and can be encrypted for additional security.
 
+### API Key Management
+
+Snip provides a shorthand for viewing API keys stored in the
+`~/.snip/snippets/api/` directory.
+
+```bash
+# Store an API key, then encrypt it for security
+snip add api/openai/key
+snip encrypt api/openai/key
+
+# Show the API key (auto-decrypts if needed, substitutes variables)
+snip api openai/key
+
+# Equivalent to
+snip show api/openai/key
+```
+
+The `api` command requires a path argument and is a shortcut for
+`snip show api/<path>`.
+
+**Note:** API keys are stored in `~/.snip/snippets/api/` and can be encrypted for additional security.
+
 ### Sharing Snippets
 
 ```bash
@@ -680,6 +703,9 @@ Organize snippets in directories for better management:
 │   ├── github.gpg
 │   ├── google.gpg
 │   └── work-email.gpg
+├── api/
+│   ├── openai.gpg
+│   └── github.gpg
 └── secrets/
     ├── api-keys.gpg
     └── tokens.gpg
@@ -995,6 +1021,8 @@ snip run ssh/production
     ├── docker/
     │   ├── ps
     │   └── cleanup
+    ├── api/
+    │   └── openai.gpg   # Encrypted API keys
     ├── secrets/
     │   └── api-key.gpg  # Encrypted snippets
     ├── otp/
@@ -1067,6 +1095,7 @@ This script is provided as-is for personal and commercial use.
 
 ### Latest Version
 
+- ✅ Added `api` command for viewing API keys from the api folder
 - ✅ Added password management with username, password, URL, and notes fields
 - ✅ Added password show flags (-p, -u, -l, -n) for selective field display
 - ✅ Added variable default values with `@{var defaults to value}` syntax
