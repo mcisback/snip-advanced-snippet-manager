@@ -251,7 +251,7 @@ snip edit docker/ps
 snip edit
 
 # Edit encrypted snippet (auto-detects .gpg files)
-snip edit passwords/api-key
+snip edit secrets/db-password
 # Opens in temp file, encrypts on save
 # Press Ctrl-C to exit encrypted edit mode
 ```
@@ -386,18 +386,18 @@ snip gpg_id
 
 ```bash
 # Encrypt a snippet
-snip encrypt passwords/api-keys
-# Creates passwords/api-keys.gpg and removes original
+snip encrypt secrets/db-password
+# Creates secrets/db-password.gpg and removes original
 
 # Decrypt and view
-snip show passwords/api-keys
+snip show secrets/db-password
 # Automatically detects .gpg extension
 
 # Decrypt to stdout
-snip decrypt passwords/api-keys
+snip decrypt secrets/db-password
 
 # Edit encrypted snippet
-snip edit passwords/api-keys
+snip edit secrets/db-password
 # Opens in temp file, auto-saves encrypted version
 # Watch for file changes and re-encrypt on save
 # Press Ctrl-C to exit
@@ -413,17 +413,17 @@ important snippets.
 #### Store Secrets
 
 ```bash
-# Create encrypted secret
-snip add secrets/openai/api-key
-
-# Encrypt it
-snip encrypt secrets/openai/api-key
+# Create an encrypted secret from the clipboard (macOS)
+pbpaste | snip put secrets/db-password --encrypt
 
 # View decrypted content
-snip show secrets/openai/api-key
+snip show secrets/db-password
 # Or
-snip raw secrets/openai/api-key
+snip raw secrets/db-password
 ```
+
+For API keys, use the `api/` folder instead. See
+[API Key Management](#api-key-management).
 
 ### OTP/TOTP Management
 
@@ -768,7 +768,7 @@ Organize snippets in directories for better management:
 │   └── code/
 │       └── review
 └── secrets/
-    ├── api-keys.gpg
+    ├── db-password.gpg
     └── tokens.gpg
 ```
 
@@ -820,9 +820,7 @@ exits with an error if decryption fails.
 
 ```bash
 # Complete encrypted workflow
-snip add secrets/db-password
-# Enter password content
-snip encrypt secrets/db-password
+pbpaste | snip put secrets/db-password --encrypt
 
 # Edit encrypted secret
 snip edit secrets/db-password
@@ -830,7 +828,7 @@ snip edit secrets/db-password
 # Ctrl-C to exit
 
 # Use in script
-DB_PASS=$(snip decrypt secrets/db-password)
+DB_PASS=$(snip show secrets/db-password --raw)
 ```
 
 ## Security Notes
@@ -1025,14 +1023,25 @@ snip password show github/work
 ### Managing API Keys
 
 ```bash
-# Store encrypted API key
-snip add secrets/openai/key
-snip encrypt secrets/openai/key
+# Store an encrypted API key from the clipboard (macOS)
+pbpaste | snip put api/openai/key --encrypt
+
+# Show it
+snip api openai/key
 
 # Use in scripts
-API_KEY=$(snip decrypt secrets/openai/key)
+API_KEY=$(snip api openai/key)
+# Or
+API_KEY=$(snip show api/openai/key --raw)
 curl -H "Authorization: Bearer $API_KEY" https://api.openai.com
 ```
+
+Both return the same key. The difference is what happens when the key doesn't
+exist:
+
+- `snip api openai/key` starts creating it and waits for your input.
+- `snip show api/openai/key --raw` stops with an error, so it is the safer
+  choice for unattended scripts such as cron jobs.
 
 ### Quick Commands
 
@@ -1088,7 +1097,7 @@ snip run ssh/production
     ├── prompts/
     │   └── review       # AI prompts
     ├── secrets/
-    │   └── api-key.gpg  # Encrypted snippets
+    │   └── db-password.gpg  # Other encrypted secrets
     ├── otp/
     │   └── github.gpg   # Encrypted OTP secrets
     └── passwords/
