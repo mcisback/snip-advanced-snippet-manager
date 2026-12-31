@@ -3,13 +3,14 @@ import {
   getPreferenceValues, openExtensionPreferences, popToRoot, showToast, useNavigation,
 } from "@raycast/api";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { connect, createEntry, listEntries, normalizeSeed, otpCode, parsePassword, readEntry, serializePassword } from "./vault";
+import { connect, createEntry, fillVariables, listEntries, normalizeSeed, otpCode, parsePassword, parseVariables, readEntry, serializePassword } from "./vault";
 import type { Entry, Kind, Settings, Vault, PasswordFields } from "./vault";
 
-const kinds: Kind[] = ["snippet", "otp", "secret", "password"];
-const labels: Record<Kind, string> = { snippet: "Snippets", otp: "OTPs", secret: "API Secrets", password: "Passwords" };
-const singular: Record<Kind, string> = { snippet: "Snippet", otp: "OTP", secret: "API Secret", password: "Password" };
-const icons = { snippet: Icon.Document, otp: Icon.Clock, secret: Icon.Key, password: Icon.Lock };
+const kinds: Kind[] = ["snippet", "prompt", "otp", "secret", "password"];
+const labels: Record<Kind, string> = { snippet: "Snippets", prompt: "AI Prompts", otp: "OTPs", secret: "API Secrets", password: "Passwords" };
+const singular: Record<Kind, string> = { snippet: "Snippet", prompt: "Prompt", otp: "OTP", secret: "API Secret", password: "Password" };
+const icons = { snippet: Icon.Document, prompt: Icon.SpeechBubble, otp: Icon.Clock, secret: Icon.Key, password: Icon.Lock };
+const isText = (kind: Kind) => kind === "snippet" || kind === "prompt";
 const loadVault = () => connect(getPreferenceValues<Settings>());
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong.";
 
@@ -37,7 +38,7 @@ async function act(vault: Vault, entry: Entry, paste = false, field?: keyof Pass
       : entry.kind === "password" ? parsePassword(raw)[field || "password"]
       : raw;
     await toast.hide();
-    await transfer(value, paste, entry.encrypted || entry.kind !== "snippet");
+    await transfer(value, paste, entry.encrypted || !isText(entry.kind));
   } catch (error) {
     toast.style = Toast.Style.Failure;
     toast.title = "Could not read entry";
@@ -74,6 +75,27 @@ function OtpDetail({ vault, entry }: { vault: Vault; entry: Entry }) {
   />;
 }
 
+function PromptForm({ entry, content }: { entry: Entry; content: string }) {
+  const { variables, skipped } = parseVariables(content);
+  const submit = async (values: Record<string, string>, paste: boolean) => {
+    try {
+      const filled = fillVariables(content, new Map(variables.map((variable, index) => [variable.expression, values["variable" + index] ?? ""])));
+      await transfer(filled, paste, entry.encrypted);
+    } catch (error) { await failure(error); }
+  };
+  return <Form
+    enableDrafts={false}
+    navigationTitle={entry.name}
+    actions={<ActionPanel>
+      <Action.SubmitForm title="Copy Completed Prompt" icon={Icon.Clipboard} onSubmit={(values: Record<string, string>) => submit(values, false)} />
+      <Action.SubmitForm title="Paste Completed Prompt" onSubmit={(values: Record<string, string>) => submit(values, true)} />
+    </ActionPanel>}
+  >
+    {variables.map((variable, index) => <Form.TextArea key={variable.expression} id={"variable" + index} title={variable.name} defaultValue={variable.defaultValue} />)}
+    {skipped.length > 0 && <Form.Description title="Left Unchanged" text={"Shell transformations are not executed: " + skipped.map(expression => "@{" + expression + "}").join(", ")} />}
+  </Form>;
+}
+
 function SnippetDetail({ vault, entry }: { vault: Vault; entry: Entry }) {
   const [content, setContent] = useState<string>();
   const [error, setError] = useState(false);
@@ -87,10 +109,10 @@ function SnippetDetail({ vault, entry }: { vault: Vault; entry: Entry }) {
   const fence = "`".repeat((preview.match(/`+/g) || []).reduce((max, run) => Math.max(max, run.length + 1), 3));
   return <Detail
     isLoading={content === undefined && !error}
-    markdown={error ? "Unable to read this snippet. Check your GPG settings." : content === undefined ? "Loading…" : fence + "\n" + preview + "\n" + fence + (content.length > preview.length ? "\n\nPreview truncated. Copy or paste to use the full snippet." : "")}
+    markdown={error ? "Unable to read this entry. Check your GPG settings." : content === undefined ? "Loading…" : fence + "\n" + preview + "\n" + fence + (content.length > preview.length ? "\n\nPreview truncated. Copy or paste to use the full text." : "")}
     actions={content !== undefined ? <ActionPanel>
-      <Action title="Copy Raw Snippet" icon={Icon.Clipboard} onAction={() => act(vault, entry)} />
-      <Action title="Paste Raw Snippet" shortcut={{ modifiers: ["cmd"], key: "enter" }} onAction={() => act(vault, entry, true)} />
+      <Action title={"Copy Raw " + singular[entry.kind]} icon={Icon.Clipboard} onAction={() => act(vault, entry)} />
+      <Action title={"Paste Raw " + singular[entry.kind]} shortcut={{ modifiers: ["cmd"], key: "enter" }} onAction={() => act(vault, entry, true)} />
     </ActionPanel> : undefined}
   />;
 }
@@ -104,14 +126,25 @@ function AddActions({ onSaved, filter }: { onSaved: () => void; filter?: Kind })
 }
 
 function EntryActions({ vault, entry, refresh }: { vault: Vault; entry: Entry; refresh: () => void }) {
-  const label = entry.kind === "otp" ? "Current Code" : entry.kind === "snippet" ? "Raw Snippet" : entry.kind === "secret" ? "API Secret" : "Password";
+  const { push } = useNavigation();
+  const usePrompt = async (paste: boolean) => {
+    const toast = await showToast({ style: Toast.Style.Animated, title: "Reading from Snip…" });
+    try {
+      const content = await readEntry(vault, entry);
+      await toast.hide();
+      if (parseVariables(content).variables.length) push(<PromptForm entry={entry} content={content} />);
+      else await transfer(content, paste, entry.encrypted);
+    } catch (error) { await failure(error); }
+  };
+  const run = (paste: boolean) => entry.kind === "prompt" ? usePrompt(paste) : act(vault, entry, paste);
+  const label = entry.kind === "prompt" ? "Prompt" : entry.kind === "otp" ? "Current Code" : entry.kind === "snippet" ? "Raw Snippet" : entry.kind === "secret" ? "API Secret" : "Password";
   return (
     <ActionPanel>
       <ActionPanel.Section>
-        <Action title={"Copy " + label} icon={Icon.Clipboard} onAction={() => act(vault, entry)} />
-        <Action title={"Paste " + label} shortcut={{ modifiers: ["cmd"], key: "enter" }} onAction={() => act(vault, entry, true)} />
+        <Action title={"Copy " + label} icon={Icon.Clipboard} onAction={() => run(false)} />
+        <Action title={"Paste " + label} shortcut={{ modifiers: ["cmd"], key: "enter" }} onAction={() => run(true)} />
         {entry.kind === "otp" && <Action.Push title="Show Current Code" target={<OtpDetail vault={vault} entry={entry} />} />}
-        {entry.kind === "snippet" && <Action.Push title="Preview Raw Snippet" target={<SnippetDetail vault={vault} entry={entry} />} />}
+        {isText(entry.kind) && <Action.Push title={"Preview Raw " + singular[entry.kind]} target={<SnippetDetail vault={vault} entry={entry} />} />}
         {entry.kind === "password" && <>
           <Action title="Copy Username" shortcut={{ modifiers: ["cmd"], key: "u" }} onAction={() => act(vault, entry, false, "username")} />
           <Action title="Paste Username" onAction={() => act(vault, entry, true, "username")} />
@@ -190,7 +223,7 @@ export function SearchVault({ filter }: { filter?: Kind }) {
         {items.map(entry => <List.Item
           key={entry.id}
           title={entry.name}
-          subtitle={entry.kind === "snippet" ? undefined : labels[entry.kind]}
+          subtitle={entry.kind === "snippet" ? undefined : entry.kind === "secret" ? entry.relative.split("/")[0] + "/" : labels[entry.kind]}
           icon={icons[entry.kind]}
           accessories={[{ icon: entry.encrypted ? Icon.Lock : Icon.Document, text: entry.encrypted ? "GPG" : "Plain" }]}
           actions={<EntryActions vault={vault} entry={entry} refresh={refresh} />}
@@ -230,9 +263,9 @@ export function AddEntry({ kind, onSaved }: { kind: Kind; onSaved?: () => void }
     navigationTitle={"Add " + singular[kind]}
     actions={<ActionPanel><Action.SubmitForm title={"Save " + singular[kind]} icon={Icon.Plus} onSubmit={submit} /></ActionPanel>}
   >
-    <Form.TextField id="name" title="Name" placeholder={kind === "snippet" ? "docker/compose/up" : "github/personal"} />
-    {kind === "snippet" && <>
-      <Form.TextArea id="content" title="Snippet" placeholder="Paste or type your snippet" />
+    <Form.TextField id="name" title="Name" placeholder={kind === "snippet" ? "docker/compose/up" : kind === "prompt" ? "code/review" : kind === "secret" ? "openai/key" : "github/personal"} />
+    {isText(kind) && <>
+      <Form.TextArea id="content" title={singular[kind]} placeholder={kind === "prompt" ? "Review this @{language defaults to Bash} code" : "Paste or type your snippet"} />
       <Form.Checkbox id="encrypt" title="Encryption" label="Encrypt with Snip's GPG key" defaultValue={false} />
     </>}
     {kind === "otp" && <Form.PasswordField id="sensitive" title="OTP Secret" placeholder="Base32 seed or otpauth:// URI" />}
@@ -243,6 +276,6 @@ export function AddEntry({ kind, onSaved }: { kind: Kind; onSaved?: () => void }
       <Form.TextField id="url" title="Website" placeholder="https://example.com" />
       <Form.TextArea id="notes" title="Notes" />
     </>}
-    {kind !== "snippet" && <Form.Description text="Encrypted with your existing Snip GPG key. Existing entries are never overwritten." />}
+    {!isText(kind) && <Form.Description text="Encrypted with your existing Snip GPG key. Existing entries are never overwritten." />}
   </Form>;
 }

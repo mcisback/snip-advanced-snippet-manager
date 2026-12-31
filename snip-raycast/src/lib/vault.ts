@@ -1,13 +1,12 @@
 import { spawn } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
-import { promises as fs } from "node:fs";
+import { createHmac } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 
-export type Kind = "snippet" | "otp" | "secret" | "password";
+export type Kind = "snippet" | "prompt" | "otp" | "secret" | "password";
 export type Entry = { id: string; name: string; relative: string; kind: Kind; encrypted: boolean };
-export type Vault = { root: string; home: string; gpg: string };
-export type Settings = { snipPath?: string; gpgPath?: string; snippetsPath?: string; homePath?: string };
+export type Vault = { snip: string };
+export type Settings = { snipPath?: string };
 
 const MAX_BYTES = 16 * 1024 * 1024;
 const home = os.homedir();
@@ -60,26 +59,8 @@ function execute(bin: string, args: string[], input?: Buffer | string, label = "
   });
 }
 
-async function absoluteDirectory(value: string, label: string) {
-  const expanded = expand(value.trim());
-  if (!path.isAbsolute(expanded)) throw new Error(label + " must be an absolute path.");
-  try {
-    const result = await fs.realpath(expanded);
-    if (!(await fs.stat(result)).isDirectory()) throw new Error();
-    return result;
-  } catch {
-    throw new Error(label + " was not found. Run Snip first or check extension preferences.");
-  }
-}
-
-export async function connect(settings: Settings): Promise<Vault> {
-  const snip = safeCommand(settings.snipPath || "snip");
-  const gpg = safeCommand(settings.gpgPath || "gpg");
-  const config = async (field: string, override?: string) =>
-    override?.trim() || (await execute(snip, ["config", field], undefined, "Snip")).toString("utf8").trim();
-  const root = await absoluteDirectory(await config("snippets", settings.snippetsPath), "Snip snippets directory");
-  const snipHome = await absoluteDirectory(await config("home", settings.homePath), "Snip home directory");
-  return { root, home: snipHome, gpg };
+export function connect(settings: Settings): Vault {
+  return { snip: safeCommand(settings.snipPath || "snip") };
 }
 
 function classify(relative: string): Kind {
@@ -87,29 +68,34 @@ function classify(relative: string): Kind {
   if (relative.includes("/")) {
     if (top === "otp") return "otp";
     if (top === "passwords") return "password";
+    if (top === "prompts") return "prompt";
+    // New keys go to api/ (the `snip api` folder); the other folders stay readable.
     if (["secrets", "api", "apis", "api-keys"].includes(top)) return "secret";
   }
   return "snippet";
 }
 
+// `snip list "" --raw` prints "[ENC] path" or "[---] path" for each entry.
 export async function listEntries(vault: Vault): Promise<Entry[]> {
-  const result: Entry[] = [];
-  async function walk(dir: string, prefix: string) {
-    for (const child of await fs.readdir(dir, { withFileTypes: true })) {
-      if (child.name.startsWith(".") || /[\x00-\x1f\x7f]/.test(child.name)) continue;
-      const relative = prefix + child.name;
-      if (child.isDirectory()) await walk(path.join(dir, child.name), relative + "/");
-      else if (child.isFile()) {
-        const encrypted = relative.endsWith(".gpg");
-        const logical = encrypted ? relative.slice(0, -4) : relative;
-        const kind = classify(logical);
-        const name = kind === "snippet" ? logical : logical.slice(logical.indexOf("/") + 1);
-        result.push({ id: relative, relative, name, kind, encrypted });
-      }
-    }
+  const output = (await execute(vault.snip, ["list", "", "--raw"], undefined, "Snip list")).toString("utf8");
+  const lines = output.split("\n").filter(line => line && !line.startsWith("[i] "));
+  const found = new Map<string, Entry>();
+  let recognized = 0;
+  for (const line of lines) {
+    const match = /^\[(ENC|---)\] \/*(.+)$/.exec(line);
+    if (!match) continue;
+    recognized++;
+    const encrypted = match[1] === "ENC";
+    const relative = match[2];
+    if (relative.split("/").some(part => part.startsWith("."))) continue;
+    // If both versions exist, Snip opens the encrypted one.
+    if (!encrypted && found.has(relative)) continue;
+    const kind = classify(relative);
+    const name = kind === "snippet" ? relative : relative.slice(relative.indexOf("/") + 1);
+    found.set(relative, { id: relative, relative, name, kind, encrypted });
   }
-  await walk(vault.root, "");
-  return result.sort((a, b) => a.name.localeCompare(b.name) || a.relative.localeCompare(b.relative));
+  if (lines.length && !recognized) throw new Error("This Snip version is not supported. Update Snip and try again.");
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || a.relative.localeCompare(b.relative));
 }
 
 function validateName(name: string) {
@@ -122,24 +108,9 @@ function validateName(name: string) {
   return pieces;
 }
 
-async function checkedFile(root: string, relative: string) {
-  if (relative.split("/").some(part => !part || part === "." || part === "..") || path.isAbsolute(relative)) {
-    throw new Error("Invalid entry path.");
-  }
-  const file = path.join(root, relative);
-  const real = await fs.realpath(file);
-  if (real !== file || !real.startsWith(root + path.sep)) throw new Error("Symlink entries are not supported.");
-  const stat = await fs.lstat(file);
-  if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error("Entry is not a supported file or is too large.");
-  return file;
-}
-
 export async function readEntry(vault: Vault, entry: Entry) {
-  const file = await checkedFile(vault.root, entry.relative);
-  const bytes = entry.encrypted
-    ? await execute(vault.gpg, ["--batch", "--no-tty", "--decrypt", file], undefined, "GPG decryption")
-    : await fs.readFile(file);
-  return bytes.toString("utf8");
+  const output = (await execute(vault.snip, ["show", entry.relative, "--raw"], undefined, "Snip show")).toString("utf8");
+  return output.replace(/\n$/, ""); // Added by Snip when printing.
 }
 
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -216,46 +187,41 @@ export function serializePassword(fields: PasswordFields) {
   return "username:" + fields.username + "\npassword:" + fields.password + "\nurl:" + fields.url + "\nnotes:" + fields.notes + "\n";
 }
 
-async function exists(file: string) {
-  try { await fs.lstat(file); return true; }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }
+export type Variable = { expression: string; name: string; defaultValue: string };
+const placeholder = /@\{([^}\n]+)\}/g;
+
+// Same syntax as Snip: @{name}, @{name defaults to value}. Placeholders with a
+// |transformation are left out because the extension never executes shell commands.
+export function parseVariables(content: string): { variables: Variable[]; skipped: string[] } {
+  const expressions = [...new Set([...content.matchAll(placeholder)].map(match => match[1]))];
+  const delimiter = " defaults to ";
+  return {
+    variables: expressions.filter(expression => !expression.includes("|")).map(expression => {
+      const first = expression.indexOf(delimiter);
+      if (first < 0) return { expression, name: expression, defaultValue: "" };
+      return { expression, name: expression.slice(0, first), defaultValue: expression.slice(expression.lastIndexOf(delimiter) + delimiter.length) };
+    }),
+    skipped: expressions.filter(expression => expression.includes("|")),
+  };
+}
+
+export function fillVariables(content: string, values: ReadonlyMap<string, string>) {
+  return content.replace(placeholder, (original, expression: string) => values.get(expression) ?? original);
 }
 
 export async function createEntry(vault: Vault, kind: Kind, name: string, content: string, encrypt: boolean) {
   validateName(name);
   if (!content.length) throw new Error("Enter content.");
   if (Buffer.byteLength(content) > MAX_BYTES / 2) throw new Error("Entry is too large.");
-  const folder = { snippet: "", otp: "otp/", secret: "secrets/", password: "passwords/" }[kind];
+  const folder = { snippet: "", prompt: "prompts/", otp: "otp/", secret: "api/", password: "passwords/" }[kind];
   const relative = folder + name;
-  if (kind === "snippet" && classify(relative) !== "snippet") throw new Error("Use the appropriate Add OTP, Add Password or Add API Secret command.");
-  const parts = relative.split("/");
-  let dir = vault.root;
-  for (const part of parts.slice(0, -1)) {
-    dir = path.join(dir, part);
-    try { await fs.mkdir(dir, { mode: 0o700 }); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
-    if (!(await fs.lstat(dir)).isDirectory() || await fs.realpath(dir) !== dir) throw new Error("Unsafe destination directory.");
-  }
-  const file = path.join(dir, parts.at(-1)!);
-  const encrypted = encrypt || kind !== "snippet";
-  const target = file + (encrypted ? ".gpg" : "");
-  if (await exists(file) || await exists(file + ".gpg")) throw new Error("An entry with this name already exists. Nothing was overwritten.");
-  let data: Buffer;
-  if (encrypted) {
-    let recipient: string;
-    try { recipient = (await fs.readFile(path.join(vault.home, ".gpgid"), "utf8")).trim(); }
-    catch { throw new Error("No Snip GPG key configured. Run snip gpg_id YOUR_KEY_ID first."); }
-    if (!recipient || /[\r\n]/.test(recipient)) throw new Error("Invalid Snip GPG recipient configuration.");
-    data = await execute(vault.gpg, ["--batch", "--no-tty", "--encrypt", "--recipient", recipient], content, "GPG encryption");
-    if (!data.length) throw new Error("GPG returned no encrypted data.");
-  } else data = Buffer.from(content, "utf8");
-  // Exclusive file creation using a same-directory temporary file and atomic hard link.
-  // For encrypted entries only ciphertext ever touches disk.
-  const temp = path.join(dir, ".snip-raycast-" + randomUUID());
-  try {
-    await fs.writeFile(temp, data, { mode: 0o600, flag: "wx" });
-    if (await exists(file) || await exists(file + ".gpg")) throw new Error("An entry with this name already exists.");
-    await fs.link(temp, target);
-  } finally { await fs.unlink(temp).catch(() => undefined); }
-  return target;
+  if (kind === "snippet" && classify(relative) !== "snippet") throw new Error("Use the appropriate Add Prompt, Add OTP, Add Password or Add API Secret command.");
+  const encrypted = encrypt || (kind !== "snippet" && kind !== "prompt");
+  const find = async () => (await listEntries(vault)).find(entry => entry.relative === relative);
+  if (await find()) throw new Error("An entry with this name already exists. Nothing was overwritten.");
+  // Content goes through stdin, so it never appears in the process list.
+  await execute(vault.snip, ["put", relative, ...(encrypted ? ["--encrypt"] : [])], content, "Snip put");
+  // Older Snip versions ignore unknown commands and still exit successfully.
+  if ((await find())?.encrypted !== encrypted) throw new Error("Snip did not save the entry. Update Snip and try again.");
+  return relative;
 }

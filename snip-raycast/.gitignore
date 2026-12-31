@@ -3,3 +3,7 @@ dist/
 .raycast/
 .DS_Store
 *.gpg
+.env
+.env.*
+*.pem
+*.key

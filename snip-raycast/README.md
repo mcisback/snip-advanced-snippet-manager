@@ -7,12 +7,11 @@ A local Raycast extension for your installed [Snip – Advanced Snippet Manager]
 You need macOS, Raycast, Node.js **22.22.2 or newer**, npm, and your existing Snip installation.
 
 1. Unzip the downloaded archive and open Terminal in the extracted `snip-raycast` directory.
-2. Check that Snip is available and returns the expected paths:
+2. Check that Snip and GPG are available. The list must show `[ENC]` or `[---]` before each entry; if it doesn't, update Snip first:
 
    ```bash
    command -v snip
-   snip config home
-   snip config snippets
+   snip list "" --raw
    gpg --version
    ```
 
@@ -25,7 +24,7 @@ You need macOS, Raycast, Node.js **22.22.2 or newer**, npm, and your existing Sn
 
 4. Open Raycast and search for **Search Snip**. The first run may prompt you to sign in to a free Raycast account. When the extension is registered, you can stop the development command with Ctrl+C; run it again after changing the source.
 
-If Raycast cannot find a binary, open the extension preferences from its Actions menu and set the absolute executable path returned by `command -v snip` or `command -v gpg`. Homebrew locations, ~/.local/bin, ~/bin and the normal PATH are included automatically. You may also override the Snip home and snippets paths if necessary. If your installed Snip version does not expose a config command, supply both path overrides.
+If Raycast cannot find Snip, open the extension preferences from its Actions menu and set the absolute path returned by `command -v snip`. Homebrew locations, ~/.local/bin, ~/bin and the normal PATH are included automatically. `gpg` must be in one of those locations too.
 
 The local extension author field is initially set to `mcisback`, the GitHub handle of the supplied Snip repository. If Raycast asks for a different handle, change `author` in package.json to your Raycast username. This is a local development extension; no Store publication is needed.
 
@@ -35,31 +34,41 @@ The local extension author field is initially set to `mcisback`, the GitHub hand
 |---|---|
 | Search Snip | Search across all entry types with an optional category filter |
 | Search Snippets | Copy, paste or preview the stored snippet literally |
+| Search Prompts | Fill in variables, then copy or paste an AI prompt |
 | Search OTPs | Copy or paste the current 6-digit TOTP; show a countdown on demand |
-| Search API Secrets | Copy or paste API keys, tokens and other secrets |
+| Search API Secrets | Copy or paste API keys from `api/`, plus existing entries in `secrets/` |
 | Search Passwords | Copy/paste passwords or usernames, copy URL and notes |
 | Add Snippet | Create a nested snippet, optionally GPG-encrypted |
+| Add Prompt | Create an AI prompt in `prompts/`, optionally GPG-encrypted |
 | Add OTP | Store a Base32 secret or compatible otpauth TOTP URI |
-| Add API Secret | Store a GPG-encrypted key or token |
+| Add API Secret | Store a GPG-encrypted key or token in `api/` |
 | Add Password | Store encrypted username/password/URL/notes |
 
 In search, **Enter** copies the selected value, **Cmd+Enter** pastes it into the previously focused app, and **Cmd+K** opens the other actions. Use **Cmd+R** to refresh the vault after changes in the terminal. Give each command an optional global shortcut in Raycast Settings → Extensions.
 
 ## How it works with Snip
 
-The extension calls `snip config snippets` and `snip config home` to discover the installed vault. It reads filenames in the configured snippets directory (not file contents) to build the search list. Reading the selected entry uses the same documented Snip file format and the local GPG executable directly, rather than invoking terminal-only interactive prompts:
+The extension runs the installed `snip` command for all vault access and never reads or writes the vault files itself:
 
-- Normal snippet files are copied verbatim; `.gpg` files are decrypted on demand.
+- `snip list "" --raw` builds the search list (names and encryption status only).
+- `snip show <path> --raw` reads the selected entry, decrypting it if needed.
+- `snip put <path> [--encrypt]` creates an entry. Its content is sent through stdin, so it never appears in the process list.
+
+Entry types come from their folder:
+
+- Normal snippets are copied as Snip prints them, without trailing newlines.
 - Entries in `otp/` are treated as Base32 TOTP seeds. Codes are calculated locally (SHA1, six digits, 30 seconds), matching Snip's documented TOTP format. Raw OTP seeds are not displayed or copied. The add form also accepts default-parameter `otpauth://totp/...` URIs.
 - `passwords/` entries use Snip's documented `username:`, `password:`, `url:`, `notes:` format. Notes are assumed to be last and may span lines.
-- `secrets/` entries (and `api/`, `apis/`, `api-keys/` if present) are treated as API secrets. New secrets go under `secrets/`.
+- API secrets use the `api/` folder, the same one as `snip api`, so a key added in Raycast opens with `snip api <name>` and vice versa. Existing entries in `secrets/`, `apis/` and `api-keys/` are still listed, with their folder shown; they are not moved.
+- `prompts/` entries are AI prompts, shared with `snip prompt`. If a prompt contains `@{name}` or `@{name defaults to value}` variables, a form asks for their values before copying or pasting. Placeholders with an `@shell` transformation are left unchanged.
+- `snip api` and `snip prompt` are interactive and need a terminal, so the extension uses `list`, `show` and `put` on the same folders.
 
-A snippet with variables is copied literally, including placeholders. This intentionally avoids executing shell transformations embedded in Snip snippets. The extension does not execute, sync, share, edit, or delete entries.
+Outside `prompts/`, a snippet with variables is copied literally, including placeholders. This intentionally avoids executing shell transformations embedded in Snip snippets. The extension does not execute, sync, share, edit, or delete entries.
 
 ## Encryption and security
 
 - Existing entries are not copied into Raycast's local storage or a separate database. Search loads only names, type and encryption status. Sensitive values are read only when requested.
-- New OTPs, API secrets and passwords **require GPG encryption**, using the recipient in the existing Snip home `.gpgid` file. No plaintext temporary file is created. If encryption fails the new entry is not written. New plain snippets are written with owner-only permissions; optionally encrypt them too.
+- New OTPs, API secrets and passwords **require GPG encryption**, using the recipient set with `snip gpg_id`. Snip pipes the content straight to GPG, without a plaintext temporary file. If encryption fails the new entry is not written. New files are created with owner-only permissions; snippets and prompts can optionally be encrypted too.
 - Existing files are never overwritten by the Add commands. Existing plaintext items are marked Plain. Existing GPG ciphertext is not modified.
 - If you have not configured a GPG recipient in Snip, run `snip gpg_id YOUR_KEY_ID` in Terminal (replace with your own existing key ID). Unlocking a secret requires your existing private key and correctly configured GPG agent/pinentry. On macOS, a GUI pinentry such as pinentry-mac is useful when Raycast launches GPG outside a terminal.
 - Copies of sensitive items use Raycast's concealed clipboard option to avoid storing them in Raycast Clipboard History. Direct paste uses Raycast's standard paste API, which does not provide the concealed flag; clipboard managers or the destination app may retain content. For sensitive entries, prefer concealed copy followed by manual paste if history is a concern. Other applications can still access clipboard content; avoid copying to untrusted apps.
@@ -73,9 +82,9 @@ npm run build
 npm test
 ```
 
-The tests use only synthetic data and a temporary isolated keyring. The full GPG roundtrip test requires a working GPG agent and ability to create a Unix socket. To skip just that test in a restrictive environment, use `SNIP_TEST_SKIP_GPG=1 npm test`. Use `SNIP_TEST_TMPDIR` to override the temporary directory if needed.
+The tests run the repository's `snip.sh` with synthetic data in a temporary home and an isolated keyring, so your own vault is not used. The full GPG roundtrip test requires a working GPG agent and ability to create a Unix socket. To skip just that test in a restrictive environment, use `SNIP_TEST_SKIP_GPG=1 npm test`. Use `SNIP_TEST_TMPDIR` to override the temporary directory if needed.
 
-Development verification: Raycast build and TypeScript passed; OTP known-answer tests and filesystem tests passed. The real GPG-agent roundtrip could not be completed in the sandbox because Unix sockets are blocked. The extension follows the repository README's documented paths and entry formats, not a verified checkout of the script itself, and has not been tested against your installed version or live Raycast UI.
+The Raycast UI itself is not covered by the tests.
 
 ## Local smoke test
 

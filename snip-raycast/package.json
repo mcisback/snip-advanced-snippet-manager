@@ -9,21 +9,20 @@
   "categories": ["Developer Tools", "Productivity"],
   "license": "MIT",
   "commands": [
-    {"name":"search","title":"Search Snip","subtitle":"Snip","description":"Search all snippets, API secrets, OTPs and passwords.","mode":"view","keywords":["vault","snippet","password","api","otp"]},
+    {"name":"search","title":"Search Snip","subtitle":"Snip","description":"Search all snippets, AI prompts, API secrets, OTPs and passwords.","mode":"view","keywords":["vault","snippet","password","api","otp"]},
     {"name":"snippets","title":"Search Snippets","subtitle":"Snip","description":"Copy or paste saved code and text snippets.","mode":"view"},
+    {"name":"prompts","title":"Search Prompts","subtitle":"Snip","description":"Fill in, copy or paste saved AI prompts.","mode":"view","keywords":["ai","prompt"]},
     {"name":"otp","title":"Search OTPs","subtitle":"Snip","description":"Generate, copy or paste current two-factor codes.","mode":"view","keywords":["2fa","totp","authenticator"]},
-    {"name":"secrets","title":"Search API Secrets","subtitle":"Snip","description":"Copy or paste saved API keys and tokens.","mode":"view","keywords":["api key","token"]},
+    {"name":"secrets","title":"Search API Secrets","subtitle":"Snip","description":"Copy or paste API keys and tokens saved with snip api.","mode":"view","keywords":["api key","token"]},
     {"name":"passwords","title":"Search Passwords","subtitle":"Snip","description":"Copy or paste credentials from Snip.","mode":"view"},
     {"name":"add-snippet","title":"Add Snippet","subtitle":"Snip","description":"Create a new snippet in Snip.","mode":"view"},
+    {"name":"add-prompt","title":"Add Prompt","subtitle":"Snip","description":"Save a reusable AI prompt to Snip.","mode":"view"},
     {"name":"add-otp","title":"Add OTP","subtitle":"Snip","description":"Save a new TOTP seed in Snip using GPG encryption.","mode":"view"},
-    {"name":"add-secret","title":"Add API Secret","subtitle":"Snip","description":"Save an encrypted API key or token to Snip.","mode":"view"},
+    {"name":"add-secret","title":"Add API Secret","subtitle":"Snip","description":"Save an encrypted API key or token to the Snip api folder.","mode":"view"},
     {"name":"add-password","title":"Add Password","subtitle":"Snip","description":"Save encrypted login credentials to Snip.","mode":"view"}
   ],
   "preferences": [
-    {"name":"snipPath","title":"Snip Executable","description":"Absolute path to the installed snip command, or snip if already on PATH.","type":"textfield","required":false,"default":"snip"},
-    {"name":"gpgPath","title":"GPG Executable","description":"Absolute path to gpg, or gpg if already on PATH.","type":"textfield","required":false,"default":"gpg"},
-    {"name":"snippetsPath","title":"Snippets Directory Override","description":"Optional absolute path to the existing Snip snippets directory. Leave blank to use snip config snippets.","type":"textfield","required":false},
-    {"name":"homePath","title":"Snip Home Override","description":"Optional absolute path to the Snip home directory containing .gpgid. Leave blank to use snip config home.","type":"textfield","required":false}
+    {"name":"snipPath","title":"Snip Executable","description":"Absolute path to the installed snip command, or snip if already on PATH.","type":"textfield","required":false,"default":"snip"}
   ],
   "dependencies": {"@raycast/api": "^1.100.0"},
   "devDependencies": {"@types/node":"^22.0.0","@types/react":"^19.0.0","typescript":"^5.8.0"},
