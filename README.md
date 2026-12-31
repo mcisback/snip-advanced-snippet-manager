@@ -15,6 +15,7 @@ and multiple interfaces (CLI, fzf, rofi).
 - **OTP Support**: Store and generate TOTP codes for 2FA
 - **Password Management**: Store and manage passwords with username, URL, and notes
 - **Secrets Management**: Store and encrypt sensitive data like API keys, passwords, etc...
+- **AI Prompts**: Store and reuse AI prompts with variable support
 - **Multiple Interfaces**: CLI, fzf search, and rofi integration
 - **Git Sync**: Version control and sync snippets across devices
 - **Share Snippets**: Quick sharing via termbin.com
@@ -127,7 +128,8 @@ Available config commands:
 | `decrypt`  | `dec`    | Decrypt a snippet to stdout                    |
 | `otp`      | `otp`    | Manage OTP/TOTP codes                          |
 | `password` | `psw`    | Manage passwords with username, URL, and notes |
-| `api`      | `api`    | Show API keys from the api folder              |
+| `api`      | `api`    | Create or show API keys in the api folder      |
+| `prompt`   | `p`      | Create or show AI prompts with variables       |
 
 ### Examples
 
@@ -564,27 +566,55 @@ snip password del github/personal
 
 ### API Key Management
 
-Snip provides a shorthand for viewing API keys stored in the
+Snip provides a shorthand for creating and viewing API keys stored in the
 `~/.snip/snippets/api/` directory.
 
 ```bash
-# Store an API key, then encrypt it for security
-snip add openai/key
-
-# Encrypt API key
-snip enc api/openai/key
-
-# Show the API key (auto-decrypts if needed, substitutes variables)
+# Create a new API key, or show it if it already exists
 snip api openai/key
 
-# Equivalent to
-snip show api/openai/key
+# Interactive selection (no argument)
+snip api
+# Opens fzf with "api" as the initial query, then choose:
+# show, copy-to-clipboard, edit, or delete
+
+# Encrypt an API key
+snip encrypt api/openai/key
+
+# Show the encrypted API key (auto-decrypts)
+snip api openai/key
 ```
 
-The `api` command requires a path argument and is a shortcut for
-`snip show api/<path>`.
+**Note:** Encrypted API keys are detected and decrypted automatically.
 
-**Note:** API keys are stored in `~/.snip/snippets/api/` and can be encrypted for additional security.
+### AI Prompts
+
+Store reusable AI prompts in the `~/.snip/snippets/prompts/` directory.
+Prompts support the same [variable substitution](#variable-substitution) as
+other snippets, including defaults and transformations.
+
+```bash
+# Create a new prompt, or show it if it already exists
+snip prompt code/review
+# Or
+snip p code/review
+
+# Interactive selection (no argument)
+snip prompt
+# Opens fzf with "prompts" as the initial query, then choose:
+# show, copy-to-clipboard, edit, or delete
+```
+
+Example prompt:
+
+```text
+Review this @{language defaults to Bash} code, focusing on @{focus defaults to security}.
+```
+
+When you show or copy the prompt from the menu, snip asks for each variable
+and outputs the completed text.
+
+**Note:** Encrypted prompts are detected and decrypted automatically.
 
 ### Sharing Snippets
 
@@ -708,6 +738,9 @@ Organize snippets in directories for better management:
 ├── api/
 │   ├── openai.gpg
 │   └── github.gpg
+├── prompts/
+│   └── code/
+│       └── review
 └── secrets/
     ├── api-keys.gpg
     └── tokens.gpg
@@ -1025,6 +1058,8 @@ snip run ssh/production
     │   └── cleanup
     ├── api/
     │   └── openai.gpg   # Encrypted API keys
+    ├── prompts/
+    │   └── review       # AI prompts
     ├── secrets/
     │   └── api-key.gpg  # Encrypted snippets
     ├── otp/
@@ -1097,6 +1132,8 @@ This script is provided as-is for personal and commercial use.
 
 ### Latest Version
 
+- ✅ Added `prompt` command (`p`) for storing and reusing AI prompts with variables
+- ✅ `api` now creates missing keys and opens an interactive picker when no path is given
 - ✅ Added `api` command for viewing API keys from the api folder
 - ✅ Added password management with username, password, URL, and notes fields
 - ✅ Added password show flags (-p, -u, -l, -n) for selective field display
