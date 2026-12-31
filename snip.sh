@@ -1058,7 +1058,7 @@ __add_or_show() {
        exit
     fi
 
-    if [ ! -f "$snippet_path" ]; then
+    if [ ! -f "$snippet_path" ] && [ ! -f "$snippet_path.gpg" ]; then
         add "$DIR/$s_path"
     else
         show "$DIR/$s_path"
