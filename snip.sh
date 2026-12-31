@@ -58,6 +58,7 @@ cmds=(
 "otp"
 "password"
 "api"
+"prompt"
 )
 
 alss=(
@@ -81,6 +82,7 @@ alss=(
 "otp"
 "psw"
 "api"
+"p"
 )
 
 msgs=(
@@ -104,6 +106,7 @@ msgs=(
 "Store OTP secrets in otp folder. If otp exists, show the code else it create a new one."
 "Store passwords in passwords folder. If password exists, show the password else create new one."
 "Store api keys in api folder. If api exists, show the api else create new one."
+"Store AI prompts, supports variables @{var}"
 )
 
 COUNT=${#cmds[@]}
@@ -391,16 +394,20 @@ list() {
 }
 
 search() {
-    snippet_path="$SNIPPETS_DIR"
+    local snippet_path="$SNIPPETS_DIR"
 
-    query="$1"
-    shift
+    local query="${1:-}"
 
     if [ ! -d "$snippet_path" ]; then
         abort "\"$snippet_path\" doesn't exists. Exiting ..."
     fi
 
-    action="$1"
+    local action="${2:-}"
+
+    local -a allowedActions=()
+    local actions="${3:-show,copy-to-clipboard,run,edit,delete}"
+
+    IFS=',' read -ra allowedActions <<< "$actions"
 
     snippet_path=$(find "$snippet_path" -type f | sed -e "s#$SNIPPETS_DIR/##g" | fzf -q "$query" --height=40% --preview "bat --color=always --style=numbers --line-range=:500 '$SNIPPETS_DIR/{}'")
 
@@ -410,7 +417,7 @@ search() {
     fi
 
     if [ -z "$action" ]; then
-        action=$(gum choose "show" "copy-to-clipboard" "run" "edit" "delete")
+        action=$(gum choose "${allowedActions[@]}")
     fi
 
     if  [ "$action" == "edit" ]; then
@@ -569,20 +576,6 @@ run() {
     [ -z "$1" ] && abort "Missing snippet path"
 
     snippet_path="$SNIPPETS_DIR/$1"
-
-    # if [ -e "$snippet_path.gpg" ]; then
-    #     decrypt "$1"
-
-    #     exit;
-    # fi
-
-    # if [ ! -e "$snippet_path" ]; then
-    #     abort "\"$snippet_path\" doesn't exists. Exiting ..."
-    # fi
-
-    # bat --color=always -p "$snippet_path" -p
-
-
 
     cmd=$(show "$@")
 
@@ -1049,16 +1042,40 @@ password() {
     fi
 }
 
+__add_or_show() {
+    local DIR="$1"
 
-api() {
-    action="show"
-    dir="api"
+    local DIR_PATH="$SNIPPETS_DIR/$DIR"
+    local s_path="$2"
 
-    if [ -z "$1" ]; then
-        abort "Missing Path"
+    local actions="${3:-show,copy-to-clipboard,run,edit,delete}"
+
+    local snippet_path="$DIR_PATH/$s_path"
+
+    if [ -z "$s_path" ]; then
+       search "$DIR" "" "$actions"
+
+       exit
     fi
 
-    show "api/$1"
+    if [ ! -f "$snippet_path" ]; then
+        add "$DIR/$s_path"
+    else
+        show "$DIR/$s_path"
+    fi
+}
+
+
+api() {
+    local DIR="api"
+
+    __add_or_show "$DIR" "$1" "show,copy-to-clipboard,edit,delete"
+}
+
+prompt() {
+    local DIR="prompts"
+
+    __add_or_show "$DIR" "$1" "show,copy-to-clipboard,edit,delete"
 }
 
 is_path() {
