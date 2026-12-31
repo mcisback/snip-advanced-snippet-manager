@@ -17,6 +17,7 @@ and multiple interfaces (CLI, fzf, rofi).
 - **Secrets Management**: Store and encrypt sensitive data like API keys, passwords, etc...
 - **AI Prompts**: Store and reuse AI prompts with variable support
 - **Multiple Interfaces**: CLI, fzf search, and rofi integration
+- **Raycast Extension**: Search, copy, paste, and add entries from Raycast on macOS
 - **Git Sync**: Version control and sync snippets across devices
 - **Share Snippets**: Quick sharing via termbin.com
 - **Execution Preview**: Preview and confirm before running snippets
@@ -129,7 +130,8 @@ Available config commands:
 | `otp`      | `otp`    | Manage OTP/TOTP codes                          |
 | `password` | `psw`    | Manage passwords with username, URL, and notes |
 | `api`      | `api`    | Create or show API keys in the api folder      |
-| `prompt`   | `p`      | Create or show AI prompts with variables       |
+| `prompt`   | `pm`     | Create or show AI prompts with variables       |
+| `put`      | `put`    | Create a snippet from stdin, without prompts   |
 
 ### Examples
 
@@ -150,6 +152,24 @@ snip add kubernetes/pods
 ```
 
 Adding an existing snippet with inline input overwrites its content.
+
+#### Creating Snippets From Stdin
+
+Use `put` in scripts and other tools. It reads the content from stdin and
+never asks questions:
+
+```bash
+# Create a snippet from a command's output or a file
+echo "docker ps -a" | snip put docker/ps-all
+snip put deploy/script < deploy.sh
+
+# Create an encrypted entry (requires a GPG ID)
+pbpaste | snip put api/openai/key --encrypt
+```
+
+With `--encrypt`, the content is piped straight to GPG and no plaintext file
+is written. `put` never overwrites: it fails if a plain or encrypted snippet
+with the same path already exists.
 
 #### Viewing Snippets
 
@@ -173,6 +193,12 @@ snip list docker --raw
 
 # List all snippet paths without tree output
 snip list "" --raw
+# Output:
+# [---] docker/ps
+# [ENC] api/openai/key
+
+# Print only the paths, without the encryption marker
+snip list "" --raw | cut -c7-
 
 # Show snippet from a directory (opens fzf picker)
 snip show docker/
@@ -597,7 +623,7 @@ other snippets, including defaults and transformations.
 # Create a new prompt, or show it if it already exists
 snip prompt code/review
 # Or
-snip p code/review
+snip pm code/review
 
 # Interactive selection (no argument)
 snip prompt
@@ -767,7 +793,7 @@ snip del docker/
 # List directory tree
 snip list docker/
 
-# List only snippet paths
+# List only snippets, without the tree
 snip list docker/ --raw
 ```
 
@@ -787,7 +813,8 @@ curl -H "X-OTP: $otp_code" https://api.example.com
 
 The `raw` command (and `show --raw`) skips variable substitution and
 prints the snippet verbatim, without syntax highlighting. Use it for
-plain, non-interactive reads of unencrypted snippets.
+non-interactive reads. Encrypted snippets are decrypted first, and the command
+exits with an error if decryption fails.
 
 ### Encrypted Workflow
 
@@ -1068,6 +1095,65 @@ snip run ssh/production
         └── github.gpg   # Encrypted password entries
 ```
 
+## Raycast Extension
+
+The [`snip-raycast`](./snip-raycast) folder contains a Raycast extension for
+searching, copying, pasting, and adding snippets, AI prompts, API keys, OTP
+codes, and passwords. It runs your installed `snip` command, so Raycast and the
+terminal share the same entries.
+
+### Requirements
+
+- macOS with [Raycast](https://www.raycast.com/)
+- Node.js 22.22.2 or newer, with npm
+- `snip` installed from this version or newer (the extension needs `put`)
+- `gpg` with a GPG ID set, for encrypted entries ([setup](#setup-gpg-encryption))
+
+### Install the Extension
+
+1. Check that `snip` is up to date. Each entry should start with `[ENC]` or `[---]`:
+
+   ```bash
+   snip list "" --raw
+   ```
+
+2. From the Snip repository, install the dependencies and start the extension:
+
+   ```bash
+   cd snip-raycast
+   npm ci
+   npm run dev
+   ```
+
+3. Open Raycast and run **Search Snip**. Raycast may ask you to sign in the
+   first time.
+
+4. Once the commands appear in Raycast, stop `npm run dev` with Ctrl-C. The
+   extension stays installed.
+
+To update it later, pull the latest changes and repeat step 2.
+
+### Raycast Cannot Find Snip
+
+Raycast does not use your shell's PATH. The extension looks in the Homebrew
+folders, `/usr/local/bin`, `~/.local/bin`, and `~/bin`. If `snip` is somewhere
+else, get its path:
+
+```bash
+command -v snip
+```
+
+Then open the extension preferences in Raycast and paste the path into
+**Snip Executable**. `gpg` must also be in one of the folders above.
+
+If decryption fails only in Raycast, GPG may be unable to ask for your
+passphrase without a terminal. Installing a graphical prompt such as
+`pinentry-mac` and setting it as the `pinentry-program` in
+`~/.gnupg/gpg-agent.conf` usually fixes this.
+
+See the [extension README](./snip-raycast/README.md) for all commands,
+shortcuts, and security details.
+
 ## Agent Skills
 
 Snip includes a [`SKILL.md`](./skills/snip/SKILL.md) following the
@@ -1132,7 +1218,11 @@ This script is provided as-is for personal and commercial use.
 
 ### Latest Version
 
-- ✅ Added `prompt` command (`p`) for storing and reusing AI prompts with variables
+- ✅ Added a Raycast extension for macOS
+- ✅ Added `put` command for creating snippets from stdin, with optional encryption
+- ✅ `list` now marks each entry as encrypted (`[ENC]`) or plain (`[---]`)
+- ✅ `show` now fails with an error when decryption fails
+- ✅ Added `prompt` command (`pm`) for storing and reusing AI prompts with variables
 - ✅ `api` now creates missing keys and opens an interactive picker when no path is given
 - ✅ Added `api` command for viewing API keys from the api folder
 - ✅ Added password management with username, password, URL, and notes fields

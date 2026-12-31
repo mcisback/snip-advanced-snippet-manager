@@ -59,6 +59,7 @@ cmds=(
 "password"
 "api"
 "prompt"
+"put"
 )
 
 alss=(
@@ -82,7 +83,8 @@ alss=(
 "otp"
 "psw"
 "api"
-"p"
+"pm"
+"put"
 )
 
 msgs=(
@@ -107,6 +109,7 @@ msgs=(
 "Store passwords in passwords folder. If password exists, show the password else create new one."
 "Store api keys in api folder. If api exists, show the api else create new one."
 "Store AI prompts, supports variables @{var}"
+"Create a snippet from stdin, without prompts"
 )
 
 COUNT=${#cmds[@]}
@@ -389,7 +392,18 @@ list() {
         tree "$snippet_path"
     fi
 
-    find "$snippet_path" -type f | sed -e "s|$SNIPPETS_DIR||g" | sed -e 's#^/##g' | sed -e 's#\.gpg$##g'
+    while IFS= read -r -d '' file; do
+        snippet="${file#"$SNIPPETS_DIR"}"
+        snippet="${snippet#/}"
+
+        case "$snippet" in
+            *.gpg)
+                echo "[ENC] $snippet" | sed -e 's#.gpg$##g';;
+            *)
+                echo "[---] $snippet";;
+        esac
+
+    done < <(find "$snippet_path" -type f -print0)
     exit
 }
 
@@ -469,7 +483,7 @@ show() {
 
     if [[ "$snippet_path" == *.gpg ]]; then
         gpgId="$(cat $SNIP_GPG_ID_FILEPATH | tr -d '\n' | tr -d ' ')"
-        snippet=$(gpg -q -d -u "$gpgId" "$snippet_path")
+        snippet=$(gpg -q -d -u "$gpgId" "$snippet_path") || abort "Decryption Failed"
     else
         snippet=$(cat "$snippet_path")
     fi
@@ -1077,6 +1091,41 @@ prompt() {
 
     __add_or_show "$DIR" "$1" "show,copy-to-clipboard,edit,delete"
 }
+
+put() {
+      local s_path="$1"
+      local target="$SNIPPETS_DIR/$s_path"
+
+      [ -z "$s_path" ] && abort "Missing snippet path"
+      case "/$s_path/" in */../*) abort "Invalid snippet path" ;; esac
+
+      if [ -e "$target" ] || [ -e "$target.gpg" ]; then
+          abort "Snippet already exists"
+      fi
+
+      umask 077
+      mkdir -p "$(dirname "$target")" || abort "Cannot create folder"
+
+      local tmp
+      tmp=$(mktemp "$target.XXXXXX") || abort "Cannot create file"
+
+      if [ "$2" == "--encrypt" ]; then
+          local gpgId
+          gpgId=$(tr -d ' \n' < "$SNIP_GPG_ID_FILEPATH")
+
+          # Plaintext goes straight to gpg and never touches the disk
+          if [ -z "$gpgId" ] || ! gpg --batch --yes -e -r "$gpgId" -o "$tmp"; then
+              rm -f "$tmp"
+              abort "Encryption failed"
+          fi
+
+          target="$target.gpg"
+      else
+          cat > "$tmp"
+      fi
+
+      mv "$tmp" "$target"
+  }
 
 is_path() {
     [[ "$1" == ?*/?* ]]
